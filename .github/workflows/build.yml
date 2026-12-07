@@ -1,9 +1,16 @@
 name: Build GTX 1650 CUDA Packages
 on:
   push:
+    paths:
+      - 'flake.nix'
+      - 'flake.lock'
   workflow_dispatch:
   schedule:
     - cron: '0 3 * * 5' # Every Friday at 03:00 UTC (08:30 IST)
+
+concurrency:
+  group: build-cuda-packages
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -34,9 +41,12 @@ jobs:
       - name: Build
         run: nix build .#llama-cpp .#stable-diffusion-cpp --print-build-logs
 
-      - name: Commit updated flake.lock if build succeeded
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      - name: Commit flake.lock if created or updated
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git diff --quiet flake.lock || (git add flake.lock && git commit -m "chore: weekly flake.lock update" && git push)
+          if ! git ls-files --error-unmatch flake.lock >/dev/null 2>&1 || ! git diff --quiet flake.lock; then
+            git add -f flake.lock
+            git commit -m "chore: update flake.lock"
+            git push
+          fi
